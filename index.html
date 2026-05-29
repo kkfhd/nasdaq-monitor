@@ -266,6 +266,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
       <span id="market-status-badge" class="status-badge">--</span>
       <span id="last-update" class="last-update">更新于: --</span>
     </div>
+    <div id="global-error" style="display:none;background:rgba(255,23,68,0.12);color:var(--cl-down);padding:6px 10px;border-radius:6px;font-size:11px;margin-top:6px;word-break:break-all"></div>
   </header>
 
   <!-- Portfolio Summary Card -->
@@ -1112,6 +1113,12 @@ const App = {
   _busy: false,
 
   init() {
+    // Global error trap — show errors visibly
+    window.onerror = (msg, src, line) => {
+      const el = document.getElementById('global-error');
+      if (el) { el.textContent = 'JS Error: ' + msg + ' @ ' + (src||'').slice(-30) + ':' + line; el.style.display = 'block'; }
+      console.error(msg, src, line);
+    };
     EstClient.init();
     state.funds = Storage.loadFunds();
     state.settings = Storage.loadSettings();
@@ -1209,30 +1216,37 @@ const App = {
     this._busy = true;
     const submitBtn = document.getElementById('add-fund-submit-btn');
     submitBtn.disabled = true;
-    const done = () => { this._busy = false; submitBtn.disabled = false; document.getElementById('fund-loading').classList.add('hidden'); };
-
-    const code = document.getElementById('fund-code-input').value.trim();
-    const isDCA = document.getElementById('dca-fields').classList.contains('hidden') === false;
-
-    if (code.length !== 6) { UI.showToast('请输入 6 位基金代码', 'error'); done(); return; }
-    if (state.funds.find(f => f.code === code)) { UI.showToast('该基金已存在', 'error'); done(); return; }
-
-    let date, amount;
-    if (isDCA) {
-      date = document.getElementById('first-dca-start').value;
-      amount = parseFloat(document.getElementById('first-dca-amount').value);
-      if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写开始日期和每日金额', 'error'); done(); return; }
-    } else {
-      date = document.getElementById('first-purchase-date').value;
-      amount = parseFloat(document.getElementById('first-purchase-amount').value);
-      if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写买入日期和金额', 'error'); done(); return; }
-    }
-
-    document.getElementById('fund-loading').classList.remove('hidden');
-    document.getElementById('fund-error').style.display = 'none';
+    const reset = () => { try { this._busy = false; submitBtn.disabled = false; document.getElementById('fund-loading').classList.add('hidden'); } catch {} };
 
     try {
-      const data = await EstClient.fetchOne(code);
+      const code = document.getElementById('fund-code-input').value.trim();
+      const isDCA = document.getElementById('dca-fields').classList.contains('hidden') === false;
+
+      if (code.length !== 6) { UI.showToast('请输入 6 位基金代码', 'error'); return; }
+      if (state.funds.find(f => f.code === code)) { UI.showToast('该基金已存在', 'error'); return; }
+
+      let date, amount;
+      if (isDCA) {
+        date = document.getElementById('first-dca-start').value;
+        amount = parseFloat(document.getElementById('first-dca-amount').value);
+        if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写开始日期和每日金额', 'error'); return; }
+      } else {
+        date = document.getElementById('first-purchase-date').value;
+        amount = parseFloat(document.getElementById('first-purchase-amount').value);
+        if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写买入日期和金额', 'error'); return; }
+      }
+
+      document.getElementById('fund-loading').classList.remove('hidden');
+      document.getElementById('fund-error').style.display = 'none';
+
+      // Fetch fund name
+      let data;
+      try { data = await EstClient.fetchOne(code); } catch (err) {
+        document.getElementById('fund-error').textContent = '获取基金信息失败: ' + (err.message || '网络错误');
+        document.getElementById('fund-error').style.display = 'block';
+        return;
+      }
+
       const fund = {
         code: data.code, name: data.name,
         dwjz: data.dwjz, jzrq: data.jzrq, gsz: data.gsz, gszzl: data.gszzl, gztime: data.gztime,
@@ -1243,50 +1257,40 @@ const App = {
       if (isDCA) {
         fund.dca = { type: 'daily', amount, startDate: date, totalAmount: 0, totalShares: 0 };
         state.funds.push(fund);
-        Storage.saveFunds();
-        UI.renderFundList();
-        UI.renderSummary();
-        UI.closeModal('add-fund-modal');
-        done();
-        UI.showToast(`已添加 ${data.name}，后台计算定投中...`, 'info');
-        // Run entirely in background — does NOT block the try/finally
-        setTimeout(async () => {
-          try { state.navCache[code] = await NavHistory.fetchAllPages(code, date); } catch {}
-          DCACalc.compute(fund);
-          Storage.saveFunds();
-          UI.renderFundList();
-          UI.renderSummary();
-          Chart.draw();
-        }, 50);
-        return;
+      } else {
+        // Manual: auto-fetch NAV for the date
+        let nav = null;
+        try {
+          const hist = await NavHistory.fetchPage(code, 1, 30);
+          const match = hist.find(r => r.date === date);
+          if (match) nav = match.nav;
+        } catch {}
+        if (!nav) {
+          document.getElementById('fund-error').textContent = '未找到该日净值（可能是非交易日），请换一个日期';
+          document.getElementById('fund-error').style.display = 'block';
+          return;
+        }
+        fund.purchases.push({ id: uid(), date, amount, shares: amount / nav, nav });
+        state.funds.push(fund);
       }
 
-      // Manual mode
-      let nav = null;
-      try {
-        const hist = await NavHistory.fetchPage(code, 1, 30);
-        const match = hist.find(r => r.date === date);
-        if (match) nav = match.nav;
-      } catch {}
-      if (!nav) {
-        document.getElementById('fund-error').textContent = '未找到该日净值（可能是非交易日），请换一个日期';
-        document.getElementById('fund-error').style.display = 'block';
-        done();
-        return;
-      }
-      fund.purchases.push({ id: uid(), date, amount, shares: amount / nav, nav });
-      state.funds.push(fund);
       Storage.saveFunds();
       UI.renderFundList();
       UI.renderSummary();
       UI.closeModal('add-fund-modal');
-      UI.showToast(`已添加 ${data.name}，净值 ¥${nav.toFixed(4)}`, 'success');
+      UI.showToast(isDCA ? `已添加 ${data.name}（定投将在下次刷新时计算）` : `已添加 ${data.name}，净值 ¥${(fund.purchases[0]?.nav || amount).toFixed(4)}`, 'success');
       Chart.draw();
+      // For DCA funds, trigger a refresh soon to compute DCA stats
+      if (isDCA) {
+        setTimeout(() => { this.refreshAll().catch(() => {}); }, 2000);
+      }
     } catch (err) {
-      document.getElementById('fund-error').textContent = '获取基金信息失败: ' + (err.message || '网络错误');
-      document.getElementById('fund-error').style.display = 'block';
+      console.error('_handleAddFund error:', err);
+      document.getElementById('global-error').textContent = 'Add fund error: ' + (err.message || err);
+      document.getElementById('global-error').style.display = 'block';
+      try { document.getElementById('fund-error').textContent = '出错了: ' + (err.message || ''); document.getElementById('fund-error').style.display = 'block'; } catch {}
     } finally {
-      done();
+      reset();
     }
   },
 
@@ -1455,11 +1459,11 @@ const App = {
             if (fund.gsz == null) fund.gsz = prevGsz;
           } else { fund._error = true; }
         });
-        // Recompute DCA for funds with DCA plans
+        // Recompute DCA for funds with DCA plans (use cache if available)
         for (const f of state.funds) {
           if (!f.dca) continue;
           if (!state.navCache[f.code] || state.navCache[f.code].length === 0) {
-            try { state.navCache[f.code] = await NavHistory.fetchAllPages(f.code, f.dca.startDate); } catch {}
+            try { state.navCache[f.code] = await NavHistory.fetchPage(f.code, 1, 100); } catch {}
           }
           DCACalc.compute(f);
         }
