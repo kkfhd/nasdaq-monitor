@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>纳指基金监控</title>
+<style>
+/* === Design Tokens === */
+:root {
+  --bg-app: #0d1117;
+  --bg-card: #161b22;
+  --bg-card-hover: #1c2333;
+  --bg-modal: #161b22;
+  --bg-overlay: rgba(0,0,0,0.65);
+  --bg-input: #0d1117;
+  --bg-badge: #21262d;
+  --bg-expand: #111720;
+
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-muted: #484f58;
+
+  --cl-up: #00c853;
+  --cl-down: #ff1744;
+  --cl-flat: #e6edf3;
+  --cl-accent: #1f6feb;
+  --cl-accent-hover: #388bfd;
+  --cl-gold: #f0b90b;
+
+  --border-color: #30363d;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-xs: 4px;
+
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 16px;
+  --sp-lg: 24px;
+
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --fs-xs: 11px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 20px;
+  --fs-xl: 28px;
+  --fs-xxl: 36px;
+}
+
+/* === Reset === */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font); background: var(--bg-app); color: var(--text-primary);
+  line-height: 1.5; min-height: 100vh; -webkit-font-smoothing: antialiased;
+}
+input, select, button { font: inherit; color: inherit; }
+input[type="number"] { -moz-appearance: textfield; }
+input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+/* === Layout === */
+#app { max-width: 500px; margin: 0 auto; padding: var(--sp-md); }
+
+/* === Header === */
+#header { margin-bottom: var(--sp-md); }
+.header-top { display: flex; justify-content: space-between; align-items: center; }
+.header-top h1 { font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.02em; }
+.header-meta { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-sm); }
+.last-update { font-size: var(--fs-xs); color: var(--text-muted); }
+
+/* === Status Badge === */
+.status-badge { font-size: var(--fs-xs); padding: 2px 10px; border-radius: 20px; font-weight: 600; line-height: 1.8; }
+.status-open { background: rgba(0,200,83,0.15); color: var(--cl-up); }
+.status-pre, .status-post { background: rgba(255,193,7,0.15); color: #ffc107; }
+.status-closed { background: var(--bg-badge); color: var(--text-secondary); }
+
+/* === Summary Card === */
+#summary-card { margin-bottom: var(--sp-md); }
+#summary-card.empty { display: none; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-sm); }
+.summary-item { text-align: center; padding: var(--sp-sm); }
+.summary-label { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 2px; }
+.summary-value { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.summary-value.up { color: var(--cl-up); }
+.summary-value.down { color: var(--cl-down); }
+.summary-sub { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 1px; }
+
+/* === Chart === */
+#chart-section { margin-bottom: var(--sp-md); }
+#chart-section.empty { display: none; }
+.chart-container { position: relative; width: 100%; height: 200px; }
+.chart-container canvas { width: 100%; height: 100%; border-radius: var(--radius-sm); }
+.chart-legend { display: flex; justify-content: center; gap: var(--sp-md); margin-top: var(--sp-sm); font-size: var(--fs-xs); color: var(--text-muted); }
+.chart-legend span { display: flex; align-items: center; gap: 4px; }
+.chart-legend .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.chart-legend .dot.cost { background: var(--text-muted); }
+.chart-legend .dot.value { background: var(--cl-accent); }
+
+/* === Section Header === */
+.section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-md); }
+.section-header h2 { font-size: var(--fs-md); font-weight: 600; }
+
+/* === Buttons === */
+.btn-primary {
+  background: var(--cl-accent); color: #fff; border: none; border-radius: var(--radius-sm);
+  padding: 8px 16px; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+}
+.btn-primary:hover { background: var(--cl-accent-hover); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-full { width: 100%; padding: 12px; }
+.btn-sm { padding: 4px 12px; font-size: var(--fs-xs); border-radius: var(--radius-xs); }
+.btn-outline {
+  background: none; border: 1px solid var(--border-color); color: var(--text-secondary);
+  border-radius: var(--radius-sm); padding: 6px 12px; font-size: var(--fs-xs); cursor: pointer;
+}
+.btn-outline:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+.btn-danger { background: none; border: 1px solid rgba(255,23,68,0.3); color: var(--cl-down); border-radius: var(--radius-xs); padding: 2px 8px; font-size: 10px; cursor: pointer; }
+.btn-danger:hover { background: rgba(255,23,68,0.1); }
+.icon-btn {
+  background: none; border: 1px solid var(--border-color); color: var(--text-secondary);
+  width: 36px; height: 36px; border-radius: 50%; font-size: var(--fs-md);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.icon-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+
+/* === Card === */
+.card {
+  background: var(--bg-card); border: 1px solid var(--border-color);
+  border-radius: var(--radius); padding: var(--sp-md); margin-bottom: var(--sp-md);
+}
+
+/* === Fund Card === */
+.fund-card-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.fund-info { flex: 1; min-width: 0; }
+.fund-name { font-size: var(--fs-sm); font-weight: 600; }
+.fund-code { font-size: var(--fs-xs); color: var(--text-muted); }
+.fund-actions { display: flex; gap: var(--sp-sm); align-items: center; flex-shrink: 0; }
+.fund-toggle-btn {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  font-size: var(--fs-xs); padding: 4px 8px; transition: color 0.15s;
+}
+.fund-toggle-btn:hover { color: var(--text-primary); }
+
+.fund-nav-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-sm); margin-top: var(--sp-sm); padding-top: var(--sp-sm); border-top: 1px solid var(--border-color); }
+.fund-nav-item { text-align: center; }
+.fund-nav-label { font-size: 10px; color: var(--text-muted); }
+.fund-nav-value { font-size: var(--fs-md); font-weight: 600; }
+.fund-nav-sub { font-size: 10px; color: var(--text-muted); }
+
+.fund-holdings { margin-top: var(--sp-sm); padding-top: var(--sp-sm); border-top: 1px solid var(--border-color); }
+.holdings-title { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: var(--sp-sm); }
+.holdings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-sm); }
+.holdings-item { }
+.holdings-label { font-size: 10px; color: var(--text-muted); }
+.holdings-value { font-size: var(--fs-sm); font-weight: 600; }
+.holdings-value.up { color: var(--cl-up); }
+.holdings-value.down { color: var(--cl-down); }
+.holdings-sub { font-size: 10px; color: var(--text-muted); }
+
+.fund-expand { display: none; margin-top: var(--sp-sm); padding-top: var(--sp-sm); border-top: 1px solid var(--border-color); }
+.fund-expand.open { display: block; }
+.expand-title { font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: var(--sp-sm); }
+.purchase-row {
+  display: grid; grid-template-columns: 1fr auto auto auto auto;
+  align-items: center; gap: var(--sp-sm); padding: var(--sp-xs) 0;
+  font-size: var(--fs-xs); border-bottom: 1px solid rgba(48,54,61,0.4);
+}
+.purchase-row:last-child { border-bottom: none; }
+.purchase-date { color: var(--text-secondary); }
+.purchase-amount { color: var(--text-primary); font-weight: 600; }
+.purchase-shares { color: var(--text-secondary); }
+.purchase-nav { color: var(--text-muted); }
+.purchase-summary {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: var(--sp-sm); padding-top: var(--sp-sm); border-top: 1px dashed var(--border-color);
+  font-size: var(--fs-xs); color: var(--text-secondary);
+}
+.purchase-summary strong { color: var(--text-primary); }
+.add-purchase-row { text-align: center; margin-top: var(--sp-sm); }
+
+/* === DCA === */
+.dca-badge { display: inline-block; background: rgba(240,185,11,0.15); color: var(--cl-gold); font-size: 10px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; font-weight: 600; }
+.dca-section { background: var(--bg-expand); border-radius: var(--radius-sm); padding: var(--sp-sm); margin-top: var(--sp-sm); }
+.dca-section-title { font-size: var(--fs-xs); color: var(--cl-gold); font-weight: 600; margin-bottom: var(--sp-xs); }
+.dca-summary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-xs); font-size: var(--fs-xs); }
+
+/* === Empty State === */
+.empty-state { text-align: center; padding: 48px var(--sp-md); color: var(--text-muted); }
+.empty-state .empty-icon { font-size: 48px; margin-bottom: var(--sp-md); opacity: 0.4; }
+.empty-state p { margin-bottom: var(--sp-xs); }
+.empty-state p:first-of-type { font-size: var(--fs-md); font-weight: 600; color: var(--text-secondary); }
+.empty-state button { margin-top: var(--sp-md); }
+
+/* === Modal === */
+.modal-overlay {
+  position: fixed; inset: 0; background: var(--bg-overlay);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100; padding: var(--sp-md); animation: fadeIn 0.2s ease;
+}
+.modal {
+  background: var(--bg-modal); border: 1px solid var(--border-color); border-radius: var(--radius);
+  width: 100%; max-width: 400px; padding: var(--sp-lg); animation: slideUp 0.3s ease;
+  max-height: 90vh; overflow-y: auto;
+}
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-lg); }
+.modal-header h3 { font-size: var(--fs-md); font-weight: 600; }
+.modal-body { display: flex; flex-direction: column; gap: var(--sp-md); }
+.modal-body label { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; flex-direction: column; gap: var(--sp-xs); }
+.modal-body input, .modal-body select {
+  background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+  padding: 10px 12px; font-size: var(--fs-md);
+}
+.modal-body input:focus, .modal-body select:focus { outline: none; border-color: var(--cl-accent); }
+.modal-body hr { border: none; border-top: 1px solid var(--border-color); }
+.modal-hint { font-size: var(--fs-xs); color: var(--text-muted); }
+.modal-loading { text-align: center; padding: var(--sp-md); color: var(--text-muted); }
+.modal-error { color: var(--cl-down); font-size: var(--fs-sm); padding: var(--sp-sm); display: none; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-sm); }
+.computed-field { background: var(--bg-card-hover) !important; color: var(--cl-accent); font-weight: 700; }
+
+/* === Settings === */
+.settings-hint { font-size: var(--fs-xs); color: var(--text-muted); margin-top: -8px; }
+.mode-tab { transition: all 0.2s; }
+.mode-tab:not(.active):hover { color: var(--text-primary) !important; }
+
+/* === Toast === */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  padding: 10px 24px; border-radius: 20px; font-size: var(--fs-sm); font-weight: 600;
+  z-index: 200; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4); animation: slideUp 0.3s ease;
+}
+.toast-success { background: var(--cl-up); color: #000; }
+.toast-error { background: var(--cl-down); color: #fff; }
+.toast-info { background: var(--cl-accent); color: #fff; }
+
+/* === Utility === */
+.hidden { display: none !important; }
+
+/* === Animations === */
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* === Responsive === */
+@media (min-width: 500px) {
+  #app { max-width: 640px; padding: var(--sp-lg); }
+  .summary-grid { grid-template-columns: repeat(4, 1fr); }
+  .fund-nav-row { grid-template-columns: repeat(4, 1fr); }
+  .holdings-grid { grid-template-columns: repeat(3, 1fr); }
+  .chart-container { height: 260px; }
+}
+@media (min-width: 768px) {
+  #app { max-width: 720px; }
+  .chart-container { height: 300px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <header id="header">
+    <div class="header-top">
+      <h1>纳指基金监控</h1>
+      <button id="settings-btn" class="icon-btn" aria-label="设置">&#9881;</button>
+    </div>
+    <div class="header-meta">
+      <span id="market-status-badge" class="status-badge">--</span>
+      <span id="last-update" class="last-update">更新于: --</span>
+    </div>
+  </header>
+
+  <!-- Portfolio Summary Card -->
+  <div id="summary-card" class="card empty">
+    <div class="summary-grid">
+      <div class="summary-item">
+        <div class="summary-label">总投入</div>
+        <div class="summary-value" id="sum-cost">--</div>
+      </div>
+      <div class="summary-item">
+        <div class="summary-label">当前市值</div>
+        <div class="summary-value" id="sum-value">--</div>
+      </div>
+      <div class="summary-item">
+        <div class="summary-label">累计盈亏</div>
+        <div class="summary-value" id="sum-pl">--</div>
+        <div class="summary-sub" id="sum-pl-pct"></div>
+      </div>
+      <div class="summary-item">
+        <div class="summary-label">今日盈亏</div>
+        <div class="summary-value" id="sum-today">--</div>
+        <div class="summary-sub" id="sum-today-pct"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Portfolio Chart -->
+  <div id="chart-section" class="card empty">
+    <div class="chart-container"><canvas id="portfolio-chart"></canvas></div>
+    <div class="chart-legend">
+      <span><span class="dot cost"></span> 累计投入</span>
+      <span><span class="dot value"></span> 持仓市值</span>
+    </div>
+  </div>
+
+  <!-- Funds Section -->
+  <section id="funds-section">
+    <div class="section-header">
+      <h2>我的持仓</h2>
+      <button id="add-fund-btn" class="btn-primary">+ 添加基金</button>
+    </div>
+    <div id="fund-list" class="fund-list"></div>
+    <div id="fund-empty" class="empty-state">
+      <div class="empty-icon">📊</div>
+      <p>还没有持仓数据</p>
+      <p>添加你在支付宝购买的纳指基金</p>
+      <p style="font-size:11px;color:var(--text-muted)">支持广发/华安/大成等纳指联接基金</p>
+      <button class="btn-primary" onclick="document.getElementById('add-fund-btn').click()">+ 开始添加</button>
+    </div>
+  </section>
+</div>
+
+<!-- Add Fund + First Purchase Modal -->
+<div id="add-fund-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header"><h3>添加基金</h3><button id="modal-close-btn" class="icon-btn">&times;</button></div>
+    <form id="add-fund-form">
+      <div class="modal-body">
+        <label>基金代码<input type="text" id="fund-code-input" placeholder="如: 270042" pattern="\d{6}" maxlength="6" inputmode="numeric" required autofocus></label>
+        <hr>
+        <div style="display:flex;background:var(--bg-badge);border-radius:8px;padding:3px;gap:3px">
+          <button type="button" id="mode-manual" class="mode-tab active" style="flex:1;padding:8px;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;background:var(--cl-accent);color:#fff">手动买入</button>
+          <button type="button" id="mode-dca" class="mode-tab" style="flex:1;padding:8px;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;background:transparent;color:var(--text-secondary)">每日定投</button>
+        </div>
+        <div id="manual-fields">
+          <label>买入日期<input type="date" id="first-purchase-date" required></label>
+          <label>买入金额 (¥)<input type="number" id="first-purchase-amount" placeholder="这次买入花了多少人民币" step="0.01" min="0.01" required></label>
+          <p class="modal-hint">净值将自动获取，无需手动填写</p>
+        </div>
+        <div id="dca-fields" class="hidden">
+          <label>开始日期<input type="date" id="first-dca-start"></label>
+          <label>每日定投金额 (¥)<input type="number" id="first-dca-amount" placeholder="每天自动买入的金额" step="0.01" min="0.01"></label>
+          <p class="modal-hint">净值自动获取。仅交易日（周一至周五）执行。</p>
+        </div>
+        <div id="add-nav-status" class="modal-hint" style="display:none"></div>
+        <button type="submit" class="btn-primary btn-full" id="add-fund-submit-btn">查询并添加</button>
+      </div>
+    </form>
+    <div id="fund-loading" class="modal-loading hidden"><p>正在获取基金信息和净值...</p></div>
+    <div id="fund-error" class="modal-error"></div>
+  </div>
+</div>
+
+<!-- Add Purchase Modal -->
+<div id="add-purchase-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header"><h3>添加买入记录</h3><button id="purchase-close-btn" class="icon-btn">&times;</button></div>
+    <form id="add-purchase-form">
+      <div class="modal-body">
+        <input type="hidden" id="purchase-fund-code">
+        <p id="purchase-fund-name" style="font-size:14px;font-weight:600"></p>
+        <label>买入日期<input type="date" id="purchase-date" required></label>
+        <label>买入金额 (¥)<input type="number" id="purchase-amount" placeholder="这次买入花了多少人民币" step="0.01" min="0.01" required></label>
+        <p class="modal-hint">净值和份额将自动获取计算</p>
+        <div id="purchase-nav-status" class="modal-hint" style="display:none"></div>
+        <button type="submit" class="btn-primary btn-full">添加记录</button>
+      </div>
+    </form>
+    <div id="purchase-loading" class="modal-loading hidden"><p>正在获取当日净值...</p></div>
+    <div id="purchase-error" class="modal-error"></div>
+  </div>
+</div>
+
+<!-- DCA Setup Modal -->
+<div id="dca-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header"><h3 id="dca-modal-title">设置定投计划</h3><button id="dca-close-btn" class="icon-btn">&times;</button></div>
+    <form id="dca-form">
+      <div class="modal-body">
+        <input type="hidden" id="dca-fund-code">
+        <p id="dca-fund-name" style="font-size:14px;font-weight:600"></p>
+        <label>定投频率
+          <select id="dca-type">
+            <option value="daily" selected>每日 (交易日)</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+          </select>
+        </label>
+        <label>每期金额 (¥)<input type="number" id="dca-amount" placeholder="每次自动买入的金额" step="0.01" min="0.01" required></label>
+        <label>开始日期<input type="date" id="dca-start-date" required></label>
+        <p class="modal-hint">定投仅在交易日执行（周一至周五）。系统将自动根据历史净值计算累计份额。</p>
+        <div id="dca-status" class="modal-hint" style="display:none"></div>
+        <button type="submit" class="btn-primary btn-full">保存定投计划</button>
+      </div>
+    </form>
+    <div id="dca-loading" class="modal-loading hidden"><p>正在获取历史净值计算份额...</p></div>
+    <div id="dca-error" class="modal-error"></div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settings-modal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header"><h3>设置</h3><button id="settings-close-btn" class="icon-btn">&times;</button></div>
+    <div class="modal-body">
+      <label>数据刷新间隔
+        <select id="refresh-interval-select">
+          <option value="60">1 分钟</option>
+          <option value="120">2 分钟</option>
+          <option value="300">5 分钟（推荐）</option>
+          <option value="600">10 分钟</option>
+          <option value="1800">30 分钟</option>
+        </select>
+      </label>
+      <p class="settings-hint">QDII 基金净值每交易日更新一次。美股交易时段（北京时间 21:30-04:00）估值实时更新。</p>
+      <button id="settings-done-btn" class="btn-primary btn-full">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast hidden"></div>
+
+<script>
+/* ========================================================================
+ * CONFIGURATION
+ * ======================================================================== */
+const CFG = {
+  EAST_MONEY_EST: 'https://fundgz.1234567.com.cn/js',
+  EAST_MONEY_HIST: 'https://api.fund.eastmoney.com/f10/lsjz',
+  REQUEST_TIMEOUT: 12000,
+  STORAGE_KEY: 'nasdaq_monitor_v2_funds',
+  STORAGE_KEY_SETTINGS: 'nasdaq_monitor_v2_settings'
+};
+
+/* ========================================================================
+ * APPLICATION STATE
+ * ======================================================================== */
+const state = {
+  funds: [],
+  navCache: {},    // { fundCode: [{ date, nav }, ...] }
+  settings: { refreshInterval: 300 },
+  refreshTimer: null,
+  bgTimer: null,
+  isRefreshing: false,
+  toastTimer: null
+};
+
+/* ========================================================================
+ * UNIQUE ID GENERATOR
+ * ======================================================================== */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+/* ========================================================================
+ * FUND CALCULATIONS
+ * ======================================================================== */
+const FundCalc = {
+  totalShares(f) {
+    const manual = f.purchases.reduce((s, p) => s + p.shares, 0);
+    return manual + (f.dca ? f.dca.totalShares : 0);
+  },
+  totalCost(f) {
+    const manual = f.purchases.reduce((s, p) => s + p.amount, 0);
+    return manual + (f.dca ? f.dca.totalAmount : 0);
+  },
+  avgCostNAV(f)  {
+    const cost = this.totalCost(f), shares = this.totalShares(f);
+    return shares > 0 ? cost / shares : null;
+  },
+  currentValue(f) {
+    const price = f.gsz != null ? f.gsz : f.dwjz;
+    return price != null ? price * this.totalShares(f) : null;
+  },
+  totalPL(f) {
+    const val = this.currentValue(f), cost = this.totalCost(f);
+    return val != null ? val - cost : null;
+  },
+  totalPLPercent(f) {
+    const pl = this.totalPL(f), cost = this.totalCost(f);
+    return cost > 0 ? (pl / cost) * 100 : null;
+  },
+  todayPL(f) {
+    if (f.gsz == null || f.dwjz == null) return null;
+    return (f.gsz - f.dwjz) * this.totalShares(f);
+  },
+  todayPLPercent(f) {
+    if (f.dwjz == null || f.dwjz === 0) return null;
+    return ((f.gsz != null ? f.gsz : f.dwjz) - f.dwjz) / f.dwjz * 100;
+  }
+};
+
+/* ========================================================================
+ * DCA (定投) COMPUTATION
+ * ======================================================================== */
+const DCACalc = {
+  /** Compute accumulated shares/amount from DCA plan using NAV cache */
+  compute(fund) {
+    if (!fund.dca) return;
+    const navHistory = state.navCache[fund.code] || [];
+    if (navHistory.length === 0) return;
+    const navMap = new Map(navHistory.map(r => [r.date, r.nav]));
+
+    let totalAmount = 0, totalShares = 0;
+    const start = new Date(fund.dca.startDate + 'T00:00:00');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const d = new Date(start);
+    while (d <= today) {
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) {
+        const dateStr = d.toISOString().slice(0, 10);
+        const nav = navMap.get(dateStr);
+        if (nav && nav > 0) {
+          totalAmount += fund.dca.amount;
+          totalShares += fund.dca.amount / nav;
+        }
+      }
+      d.setDate(d.getDate() + 1);
+    }
+
+    fund.dca.totalAmount = totalAmount;
+    fund.dca.totalShares = totalShares;
+  },
+
+  /** Build DCA cost events for chart */
+  getCostEvents(fund) {
+    const events = [];
+    if (!fund.dca || !fund.dca.startDate) return events;
+    const navHistory = state.navCache[fund.code] || [];
+    const navMap = new Map(navHistory.map(r => [r.date, r.nav]));
+    const start = new Date(fund.dca.startDate + 'T00:00:00');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const d = new Date(start);
+    while (d <= today) {
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) {
+        const dateStr = d.toISOString().slice(0, 10);
+        const nav = navMap.get(dateStr);
+        if (nav && nav > 0) {
+          events.push({ date: dateStr, amount: fund.dca.amount });
+        }
+      }
+      d.setDate(d.getDate() + 1);
+    }
+    return events;
+  }
+};
+
+/* ========================================================================
+ * PORTFOLIO-LEVEL CALCULATIONS
+ * ======================================================================== */
+const PortfolioCalc = {
+  totalCost()   { return state.funds.reduce((s, f) => s + FundCalc.totalCost(f), 0); },
+  totalValue()  { return state.funds.reduce((s, f) => s + (FundCalc.currentValue(f) || 0), 0); },
+  totalPL()     { return this.totalValue() - this.totalCost(); },
+  totalPLPct()  { const c = this.totalCost(); return c > 0 ? (this.totalPL() / c) * 100 : 0; },
+  todayPL()     { return state.funds.reduce((s, f) => s + (FundCalc.todayPL(f) || 0), 0); },
+  todayPLPct()  {
+    const total = state.funds.reduce((s, f) => s + (f.dwjz != null ? f.dwjz * FundCalc.totalShares(f) : 0), 0);
+    return total > 0 ? (this.todayPL() / total) * 100 : 0;
+  },
+  earliestDate() {
+    let min = null;
+    state.funds.forEach(f => f.purchases.forEach(p => { if (!min || p.date < min) min = p.date; }));
+    return min;
+  }
+};
+
+/* ========================================================================
+ * LOCAL STORAGE (with old data migration)
+ * ======================================================================== */
+const Storage = {
+  loadFunds() {
+    try {
+      // Try v2 key first
+      let data = localStorage.getItem(CFG.STORAGE_KEY);
+      if (data) {
+        const funds = JSON.parse(data);
+        return funds.map(f => ({ ...f, purchases: f.purchases || [], _error: false }));
+      }
+      // Try v1 key — migrate old single-purchase format
+      data = localStorage.getItem('nasdaq_monitor_funds');
+      if (data) {
+        const old = JSON.parse(data);
+        const migrated = old.map(f => ({
+          code: f.code, name: f.name, dwjz: f.dwjz, jzrq: f.jzrq,
+          gsz: f.gsz, gszzl: f.gszzl, gztime: f.gztime,
+          purchases: (f.costBasis != null || f.shares != null)
+            ? [{ id: uid(), date: f.jzrq || '2024-01-01', amount: (f.costBasis || 0) * (f.shares || 0), shares: f.shares || 0, nav: f.costBasis || 0 }]
+            : [],
+          _error: false
+        }));
+        localStorage.setItem(CFG.STORAGE_KEY, JSON.stringify(migrated));
+        localStorage.removeItem('nasdaq_monitor_funds');
+        return migrated;
+      }
+    } catch(e) { console.warn('Storage load error:', e); }
+    return [];
+  },
+
+  saveFunds() {
+    try { localStorage.setItem(CFG.STORAGE_KEY, JSON.stringify(state.funds)); } catch {}
+  },
+
+  loadSettings() {
+    try {
+      const data = localStorage.getItem(CFG.STORAGE_KEY_SETTINGS);
+      return data ? { refreshInterval: 300, ...JSON.parse(data) } : { refreshInterval: 300 };
+    } catch { return { refreshInterval: 300 }; }
+  },
+
+  saveSettings() {
+    try { localStorage.setItem(CFG.STORAGE_KEY_SETTINGS, JSON.stringify(state.settings)); } catch {}
+  }
+};
+
+/* ========================================================================
+ * MARKET HOURS (Beijing time based, for US market status)
+ * ======================================================================== */
+const MarketHours = {
+  getStatus() {
+    try {
+      const et = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+      const day = et.getDay(), mins = et.getHours() * 60 + et.getMinutes();
+      if (day === 0 || day === 6) return 'closed';
+      if (mins >= 570 && mins < 960) return 'regular';
+      if (mins >= 240 && mins < 570) return 'pre';
+      if (mins >= 960 && mins < 1200) return 'post';
+      return 'closed';
+    } catch { return 'closed'; }
+  },
+  getDisplay(s) {
+    const m = { regular: ['美股交易中','status-open'], pre: ['美股盘前','status-pre'], post: ['美股盘后','status-post'], closed: ['美股已收盘','status-closed'] };
+    return m[s] || ['--','status-closed'];
+  },
+  getRefreshSecs(base) {
+    const s = this.getStatus();
+    if (s === 'regular') return 120;
+    if (s === 'pre' || s === 'post') return 180;
+    return base;
+  }
+};
+
+/* ========================================================================
+ * EAST MONEY — Fund Estimate (JSONP)
+ * ======================================================================== */
+const EstClient = (() => {
+  const pending = [];
+  let ready = false;
+
+  function init() {
+    if (ready) return;
+    ready = true;
+    window.jsonpgz = (d) => {
+      const idx = pending.findIndex(p => p.code === d.fundcode);
+      if (idx === -1) return;
+      const p = pending[idx]; pending.splice(idx, 1);
+      p.resolve({
+        code: d.fundcode, name: d.name,
+        dwjz: parseFloat(d.dwjz) || null, jzrq: d.jzrq || '',
+        gsz: parseFloat(d.gsz) || null, gszzl: parseFloat(d.gszzl) || null,
+        gztime: d.gztime || ''
+      });
+    };
+  }
+
+  function fetchOne(code) {
+    return new Promise((resolve, reject) => {
+      const exist = pending.findIndex(p => p.code === code);
+      if (exist !== -1) pending.splice(exist, 1)[0].reject(new Error('dedup'));
+      const s = document.createElement('script');
+      s.src = `${CFG.EAST_MONEY_EST}/${code}.js`; s.async = true;
+      const tid = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, CFG.REQUEST_TIMEOUT);
+      const cleanup = () => { if (s.parentNode) s.parentNode.removeChild(s); clearTimeout(tid); };
+      s.onerror = () => { cleanup(); reject(new Error('load failed')); };
+      pending.push({ code, resolve, reject });
+      document.body.appendChild(s);
+    });
+  }
+
+  async function fetchAll(codes) {
+    return Promise.allSettled(codes.map(c => fetchOne(c)));
+  }
+
+  return { init, fetchOne, fetchAll };
+})();
+
+/* ========================================================================
+ * EAST MONEY — Historical NAV (JSONP)
+ * ======================================================================== */
+const NavHistory = (() => {
+  function fetchPage(code, page, size) {
+    return new Promise((resolve, reject) => {
+      const cbName = 'cb_' + uid().replace(/-/g, '');
+      const url = `${CFG.EAST_MONEY_HIST}?callback=${cbName}&fundCode=${code}&pageIndex=${page}&pageSize=${size}&startDate=&endDate=&_=${Date.now()}`;
+      const s = document.createElement('script');
+      s.src = url; s.async = true;
+      const tid = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, CFG.REQUEST_TIMEOUT);
+      const cleanup = () => { if (s.parentNode) s.parentNode.removeChild(s); delete window[cbName]; clearTimeout(tid); };
+      window[cbName] = (data) => {
+        cleanup();
+        if (!data || data.ErrCode !== 0) { reject(new Error('API error')); return; }
+        const list = (data.Data && data.Data.LSJZList) ? data.Data.LSJZList : [];
+        resolve(list.map(r => ({ date: r.FSRQ, nav: parseFloat(r.DWJZ) || null })).filter(r => r.nav != null));
+      };
+      s.onerror = () => { cleanup(); reject(new Error('load failed')); };
+      document.body.appendChild(s);
+    });
+  }
+
+  async function fetchAllPages(code, fromDate) {
+    const all = [];
+    let page = 1, hasMore = true;
+    while (hasMore && page <= 3) {
+      try {
+        const items = await fetchPage(code, page, 100);
+        if (items.length === 0) { hasMore = false; break; }
+        all.push(...items);
+        const earliest = items[items.length - 1].date;
+        if (fromDate && earliest <= fromDate) hasMore = false;
+        else if (items.length < 100) hasMore = false;
+        else page++;
+      } catch { hasMore = false; }
+    }
+    // Deduplicate and sort ascending by date
+    const seen = new Set();
+    const unique = [];
+    for (const r of all) {
+      if (!seen.has(r.date)) { seen.add(r.date); unique.push(r); }
+    }
+    unique.sort((a, b) => a.date.localeCompare(b.date));
+    return unique;
+  }
+
+  return { fetchPage, fetchAllPages };
+})();
+
+/* ========================================================================
+ * CANVAS PORTFOLIO CHART
+ * ======================================================================== */
+const Chart = {
+  _dpr: window.devicePixelRatio || 1,
+
+  async draw() {
+    const section = document.getElementById('chart-section');
+    if (state.funds.length === 0 || state.funds.every(f => f.purchases.length === 0 && !f.dca)) {
+      section.classList.add('empty'); return;
+    }
+    section.classList.remove('empty');
+
+    const canvas = document.getElementById('portfolio-chart');
+    const container = canvas.parentElement;
+    const W = container.clientWidth;
+    const H = container.clientHeight;
+    if (W === 0 || H === 0) return;
+
+    canvas.width = W * this._dpr;
+    canvas.height = H * this._dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.scale(this._dpr, this._dpr);
+
+    // Load historical NAVs if not cached
+    const earliestDate = PortfolioCalc.earliestDate();
+    const today = new Date().toISOString().slice(0, 10);
+
+    for (const f of state.funds) {
+      if (!state.navCache[f.code]) {
+        try { state.navCache[f.code] = await NavHistory.fetchAllPages(f.code, earliestDate); }
+        catch { state.navCache[f.code] = []; }
+      }
+    }
+
+    // Build daily portfolio value series
+    const dateMap = new Map();
+    for (const f of state.funds) {
+      const shares = FundCalc.totalShares(f);
+      if (shares <= 0) continue;
+      const hist = state.navCache[f.code] || [];
+      for (const r of hist) {
+        if (r.date < earliestDate) continue;
+        const cur = dateMap.get(r.date) || 0;
+        dateMap.set(r.date, cur + shares * r.nav);
+      }
+      // Add latest estimate as today's point
+      if (f.gsz != null) {
+        const cur = dateMap.get(today) || 0;
+        dateMap.set(today, cur + shares * f.gsz);
+      }
+    }
+    if (dateMap.size === 0) { ctx.clearRect(0, 0, W, H); this._drawEmpty(ctx, W, H); return; }
+
+    const entries = [...dateMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const values = entries.map(e => e[1]);
+    const minVal = Math.min(...values) * 0.95;
+    const maxVal = Math.max(...values) * 1.05;
+    const range = maxVal - minVal || 1;
+
+    // Build cumulative cost line
+    const costPoints = [];
+    let cumCost = 0;
+    // Gather all purchase events + DCA events
+    const events = [];
+    for (const f of state.funds) {
+      for (const p of f.purchases) { events.push({ date: p.date, amount: p.amount }); }
+      if (f.dca) events.push(...DCACalc.getCostEvents(f));
+    }
+    events.sort((a, b) => a.date.localeCompare(b.date));
+    let ei = 0;
+
+    for (const [date] of entries) {
+      while (ei < events.length && events[ei].date <= date) {
+        cumCost += events[ei].amount; ei++;
+      }
+      costPoints.push(cumCost);
+    }
+
+    // Padding
+    const pad = { top: 16, right: 16, bottom: 32, left: 16 };
+    const pw = W - pad.left - pad.right;
+    const ph = H - pad.top - pad.bottom;
+
+    const toX = (i) => pad.left + (i / (entries.length - 1 || 1)) * pw;
+    const toY = (v) => pad.top + ph - ((v - minVal) / range) * ph;
+
+    // Draw area
+    ctx.clearRect(0, 0, W, H);
+
+    // Fill area under value line
+    const latestVal = values[values.length - 1];
+    const latestCost = costPoints[costPoints.length - 1] || 0;
+    const isUp = latestVal >= latestCost;
+
+    ctx.beginPath();
+    ctx.moveTo(toX(0), H - pad.bottom);
+    for (let i = 0; i < entries.length; i++) {
+      ctx.lineTo(toX(i), toY(values[i]));
+    }
+    ctx.lineTo(toX(entries.length - 1), H - pad.bottom);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, pad.top, 0, H - pad.bottom);
+    if (isUp) {
+      grad.addColorStop(0, 'rgba(0,200,83,0.25)');
+      grad.addColorStop(1, 'rgba(0,200,83,0.02)');
+    } else {
+      grad.addColorStop(0, 'rgba(255,23,68,0.25)');
+      grad.addColorStop(1, 'rgba(255,23,68,0.02)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Draw cost line (dashed)
+    ctx.beginPath();
+    let firstCost = true;
+    for (let i = 0; i < entries.length; i++) {
+      const y = toY(costPoints[i]);
+      if (firstCost) { ctx.moveTo(toX(i), y); firstCost = false; }
+      else { ctx.lineTo(toX(i), y); }
+    }
+    ctx.strokeStyle = 'rgba(139,148,158,0.5)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw value line
+    ctx.beginPath();
+    ctx.moveTo(toX(0), toY(values[0]));
+    for (let i = 1; i < entries.length; i++) ctx.lineTo(toX(i), toY(values[i]));
+    ctx.strokeStyle = isUp ? '#00c853' : '#ff1744';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // X-axis labels (months)
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center';
+    const monthSet = new Set();
+    const labelCount = Math.min(entries.length, 6);
+    const step = Math.max(1, Math.floor(entries.length / labelCount));
+    for (let i = 0; i < entries.length; i += step) {
+      const d = entries[i][0];
+      const label = d.slice(5); // MM-DD
+      if (!monthSet.has(d.slice(0, 7)) || i < step * 2) {
+        monthSet.add(d.slice(0, 7));
+        ctx.fillText(label, toX(i), H - 6);
+      }
+    }
+
+    // Y-axis labels
+    ctx.textAlign = 'right';
+    const ySteps = 4;
+    for (let i = 0; i <= ySteps; i++) {
+      const v = minVal + (range / ySteps) * i;
+      const label = v >= 10000 ? (v / 10000).toFixed(1) + '万' : v.toFixed(0);
+      ctx.fillText(label, W - pad.right + 4, toY(v) + 4);
+    }
+  },
+
+  _drawEmpty(ctx, W, H) {
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '14px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center';
+    ctx.fillText('暂无历史净值数据', W/2, H/2);
+  }
+};
+
+/* ========================================================================
+ * UI RENDERING
+ * ======================================================================== */
+const UI = {
+  renderSummary() {
+    const card = document.getElementById('summary-card');
+    if (state.funds.length === 0) { card.classList.add('empty'); return; }
+    card.classList.remove('empty');
+
+    const cost = PortfolioCalc.totalCost();
+    const val = PortfolioCalc.totalValue();
+    const pl = PortfolioCalc.totalPL();
+    const plPct = PortfolioCalc.totalPLPct();
+    const today = PortfolioCalc.todayPL();
+    const todayPct = PortfolioCalc.todayPLPct();
+
+    document.getElementById('sum-cost').textContent = '¥' + cost.toFixed(2);
+    document.getElementById('sum-value').textContent = '¥' + val.toFixed(2);
+    const plEl = document.getElementById('sum-pl');
+    plEl.textContent = (pl >= 0 ? '+' : '') + pl.toFixed(2);
+    plEl.className = 'summary-value ' + (pl > 0 ? 'up' : pl < 0 ? 'down' : '');
+    document.getElementById('sum-pl-pct').textContent = (plPct >= 0 ? '+' : '') + plPct.toFixed(2) + '%';
+
+    const todayEl = document.getElementById('sum-today');
+    todayEl.textContent = (today >= 0 ? '+' : '') + today.toFixed(2);
+    todayEl.className = 'summary-value ' + (today > 0 ? 'up' : today < 0 ? 'down' : '');
+    document.getElementById('sum-today-pct').textContent = (todayPct >= 0 ? '+' : '') + todayPct.toFixed(2) + '%';
+  },
+
+  renderFundList() {
+    const listEl = document.getElementById('fund-list');
+    const emptyEl = document.getElementById('fund-empty');
+    if (!state.funds.length) { listEl.innerHTML = ''; emptyEl.classList.remove('hidden'); return; }
+    emptyEl.classList.add('hidden');
+    listEl.innerHTML = state.funds.map(f => this._fundCard(f)).join('');
+    state.funds.forEach(f => {
+      const card = listEl.querySelector(`[data-code="${f.code}"]`);
+      if (!card) return;
+      card.querySelector('[data-action="remove"]')?.addEventListener('click', () => { if (confirm('确定移除该基金及所有买入记录？')) App.removeFund(f.code); });
+      card.querySelector('[data-action="toggle"]')?.addEventListener('click', () => {
+        const expand = card.querySelector('.fund-expand');
+        expand?.classList.toggle('open');
+        card.querySelector('[data-action="toggle"]').textContent = expand?.classList.contains('open') ? '收起 ▲' : '展开 ▼';
+      });
+      card.querySelector('[data-action="add-purchase"]')?.addEventListener('click', () => App.openAddPurchase(f.code));
+      card.querySelectorAll('[data-action="del-purchase"]').forEach(btn => {
+        btn.addEventListener('click', () => App.removePurchase(f.code, btn.dataset.pid));
+      });
+      card.querySelector('[data-action="setup-dca"]')?.addEventListener('click', () => App.openDCA(f.code));
+      card.querySelector('[data-action="edit-dca"]')?.addEventListener('click', () => App.openDCA(f.code));
+      card.querySelector('[data-action="del-dca"]')?.addEventListener('click', () => App.removeDCA(f.code));
+    });
+  },
+
+  _fundCard(f) {
+    const shares = FundCalc.totalShares(f);
+    const cost = FundCalc.totalCost(f);
+    const val = FundCalc.currentValue(f);
+    const pl = FundCalc.totalPL(f);
+    const plPct = FundCalc.totalPLPercent(f);
+    const todayPl = FundCalc.todayPL(f);
+    const todayPct = FundCalc.todayPLPercent(f);
+    const avgNav = FundCalc.avgCostNAV(f);
+
+    const cls = (v) => v > 0 ? 'up' : v < 0 ? 'down' : '';
+    const sgn = (v) => v > 0 ? '+' : '';
+    const fm = (v, d) => v != null ? (sgn(v) + v.toFixed(d)) : '--';
+
+    const gszStr = f.gsz != null ? f.gsz.toFixed(4) : '--';
+    const dwjzStr = f.dwjz != null ? f.dwjz.toFixed(4) : '--';
+    const gszzlStr = f.gszzl != null ? (f.gszzl > 0 ? '+' : '') + f.gszzl.toFixed(2) + '%' : '--';
+    const gszzlCls = f.gszzl != null && f.gszzl > 0 ? 'up' : f.gszzl != null && f.gszzl < 0 ? 'down' : '';
+
+    // Purchase rows
+    const sorted = [...f.purchases].sort((a, b) => b.date.localeCompare(a.date));
+    const pRows = sorted.map(p => `
+      <div class="purchase-row">
+        <span class="purchase-date">${p.date}</span>
+        <span class="purchase-amount">¥${p.amount.toFixed(2)}</span>
+        <span class="purchase-shares">${p.shares.toFixed(2)}份</span>
+        <span class="purchase-nav">净值${p.nav.toFixed(4)}</span>
+        <button class="btn-danger" data-action="del-purchase" data-pid="${p.id}">删除</button>
+      </div>
+    `).join('');
+
+    return `<div class="fund-card card" data-code="${f.code}">
+      <div class="fund-card-header">
+        <div class="fund-info">
+          <span class="fund-name">${f.name}</span>
+          <span class="fund-code">${f.code}</span>
+        </div>
+        <div class="fund-actions">
+          <button class="fund-toggle-btn" data-action="toggle">展开 ▼</button>
+        </div>
+      </div>
+      <div class="fund-nav-row">
+        <div class="fund-nav-item">
+          <div class="fund-nav-label">单位净值</div>
+          <div class="fund-nav-value">${dwjzStr}</div>
+          <div class="fund-nav-sub">${f.jzrq || ''}</div>
+        </div>
+        <div class="fund-nav-item">
+          <div class="fund-nav-label">最新估值</div>
+          <div class="fund-nav-value">${gszStr}</div>
+          <div class="fund-nav-sub ${gszzlCls}" style="font-size:10px">${gszzlStr}</div>
+        </div>
+        <div class="fund-nav-item">
+          <div class="fund-nav-label">估值时间</div>
+          <div class="fund-nav-value" style="font-size:12px">${f.gztime ? f.gztime.slice(-5) : '--'}</div>
+        </div>
+        <div class="fund-nav-item">
+          <div class="fund-nav-label">手动买入</div>
+          <div class="fund-nav-value" style="font-size:18px">${f.purchases.length} 笔</div>
+          ${f.dca ? `<div class="fund-nav-sub" style="color:var(--cl-gold)">+ 定投中</div>` : ''}
+        </div>
+      </div>
+      <div class="fund-holdings">
+        <div class="holdings-title">我的持仓</div>
+        <div class="holdings-grid">
+          <div class="holdings-item">
+            <div class="holdings-label">持有份额</div>
+            <div class="holdings-value">${shares.toFixed(2)} 份</div>
+          </div>
+          <div class="holdings-item">
+            <div class="holdings-label">投入总额</div>
+            <div class="holdings-value">¥${cost.toFixed(2)}</div>
+          </div>
+          <div class="holdings-item">
+            <div class="holdings-label">当前市值</div>
+            <div class="holdings-value">${val != null ? '¥' + val.toFixed(2) : '--'}</div>
+          </div>
+          <div class="holdings-item">
+            <div class="holdings-label">平均成本</div>
+            <div class="holdings-value">${avgNav != null ? avgNav.toFixed(4) : '--'}</div>
+          </div>
+          <div class="holdings-item">
+            <div class="holdings-label">持仓盈亏</div>
+            <div class="holdings-value ${cls(pl)}">${fm(pl, 2)}</div>
+            <div class="holdings-sub ${cls(pl)}">${fm(plPct, 2)}%</div>
+          </div>
+          <div class="holdings-item">
+            <div class="holdings-label">今日盈亏</div>
+            <div class="holdings-value ${cls(todayPl)}">${fm(todayPl, 2)}</div>
+            <div class="holdings-sub ${cls(todayPl)}">${fm(todayPct, 2)}%</div>
+          </div>
+        </div>
+        ${f.dca ? `
+        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-color)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span style="font-size:10px;color:var(--cl-gold);font-weight:600">每日定投 ¥${f.dca.amount.toFixed(2)}</span>
+            <span style="font-size:10px;color:var(--text-muted)">自 ${f.dca.startDate}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11px">
+            <span style="color:var(--text-secondary)">累计投入 <strong>¥${f.dca.totalAmount.toFixed(2)}</strong></span>
+            <span style="color:var(--text-secondary)">定投份额 <strong>${f.dca.totalShares.toFixed(2)} 份</strong></span>
+          </div>
+        </div>` : ''}
+      </div>
+      <div class="fund-expand">
+        <div class="expand-title">买入记录 (${f.purchases.length}笔)</div>
+        ${pRows}
+        <div class="purchase-summary">
+          <span>合计: <strong>${shares.toFixed(2)} 份</strong></span>
+          <span>总投入: <strong>¥${cost.toFixed(2)}</strong></span>
+        </div>
+        <div class="add-purchase-row" style="display:flex;gap:8px;justify-content:center">
+          <button class="btn-outline" data-action="add-purchase">+ 添加买入记录</button>
+          ${f.dca ? `<button class="btn-outline" data-action="edit-dca" style="border-color:rgba(240,185,11,0.4);color:var(--cl-gold)">✎ 调整定投</button>
+                     <button class="btn-outline" data-action="del-dca" style="border-color:rgba(255,23,68,0.3);color:var(--cl-down)">✕ 删除定投</button>`
+                   : `<button class="btn-outline" data-action="setup-dca" style="border-color:rgba(240,185,11,0.4);color:var(--cl-gold)">⚡ 设置定投</button>`}
+        </div>
+      </div>
+      ${f._error ? '<div style="font-size:10px;color:var(--cl-down);margin-top:4px">估值获取失败，显示缓存数据</div>' : ''}
+    </div>`;
+  },
+
+  renderMarketStatus() {
+    const s = MarketHours.getStatus();
+    const [text, cls] = MarketHours.getDisplay(s);
+    const badge = document.getElementById('market-status-badge');
+    badge.textContent = text;
+    badge.className = 'status-badge ' + cls;
+  },
+
+  updateLastUpdate() {
+    document.getElementById('last-update').textContent = '更新于: ' + new Date().toLocaleTimeString('zh-CN');
+  },
+
+  showToast(msg, type) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.className = 'toast toast-' + type; t.classList.remove('hidden');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+  },
+
+  openModal(id) { document.getElementById(id).classList.remove('hidden'); },
+  closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+};
+
+/* ========================================================================
+ * APP CONTROLLER
+ * ======================================================================== */
+const App = {
+  _busy: false,
+
+  init() {
+    EstClient.init();
+    state.funds = Storage.loadFunds();
+    state.settings = Storage.loadSettings();
+    this._applySettings();
+    this._bindEvents();
+    this.refreshAll().then(() => Chart.draw());
+    this._startRefresh();
+    document.addEventListener('visibilitychange', () => this._onVisibility());
+    window.addEventListener('resize', () => { clearTimeout(this._resizeTid); this._resizeTid = setTimeout(() => Chart.draw(), 300); });
+  },
+
+  _applySettings() {
+    document.getElementById('refresh-interval-select').value = String(state.settings.refreshInterval);
+  },
+
+  _bindEvents() {
+    // Add fund
+    document.getElementById('add-fund-btn').addEventListener('click', () => {
+      // Force reset any stuck state
+      this._busy = false;
+      const sbtn = document.getElementById('add-fund-submit-btn');
+      if (sbtn) sbtn.disabled = false;
+      document.getElementById('fund-loading').classList.add('hidden');
+      document.getElementById('fund-code-input').value = '';
+      document.getElementById('first-purchase-date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('first-purchase-amount').value = '';
+      document.getElementById('first-dca-start').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('first-dca-amount').value = '';
+      document.getElementById('add-nav-status').style.display = 'none';
+      document.getElementById('fund-error').style.display = 'none';
+      // Reset to manual mode
+      document.getElementById('mode-manual').classList.add('active');
+      document.getElementById('mode-manual').style.background = 'var(--cl-accent)';
+      document.getElementById('mode-manual').style.color = '#fff';
+      document.getElementById('mode-dca').classList.remove('active');
+      document.getElementById('mode-dca').style.background = 'transparent';
+      document.getElementById('mode-dca').style.color = 'var(--text-secondary)';
+      document.getElementById('manual-fields').classList.remove('hidden');
+      document.getElementById('dca-fields').classList.add('hidden');
+      document.getElementById('add-fund-submit-btn').textContent = '查询并添加';
+      UI.openModal('add-fund-modal');
+      setTimeout(() => document.getElementById('fund-code-input').focus(), 100);
+    });
+    // Mode toggle
+    document.getElementById('mode-manual').addEventListener('click', () => {
+      document.getElementById('mode-manual').classList.add('active');
+      document.getElementById('mode-manual').style.background = 'var(--cl-accent)';
+      document.getElementById('mode-manual').style.color = '#fff';
+      document.getElementById('mode-dca').classList.remove('active');
+      document.getElementById('mode-dca').style.background = 'transparent';
+      document.getElementById('mode-dca').style.color = 'var(--text-secondary)';
+      document.getElementById('manual-fields').classList.remove('hidden');
+      document.getElementById('dca-fields').classList.add('hidden');
+      document.getElementById('add-fund-submit-btn').textContent = '查询并添加';
+    });
+    document.getElementById('mode-dca').addEventListener('click', () => {
+      document.getElementById('mode-dca').classList.add('active');
+      document.getElementById('mode-dca').style.background = 'var(--cl-accent)';
+      document.getElementById('mode-dca').style.color = '#fff';
+      document.getElementById('mode-manual').classList.remove('active');
+      document.getElementById('mode-manual').style.background = 'transparent';
+      document.getElementById('mode-manual').style.color = 'var(--text-secondary)';
+      document.getElementById('dca-fields').classList.remove('hidden');
+      document.getElementById('manual-fields').classList.add('hidden');
+      document.getElementById('add-fund-submit-btn').textContent = '查询并设置定投';
+    });
+    document.getElementById('modal-close-btn').addEventListener('click', () => UI.closeModal('add-fund-modal'));
+    document.getElementById('add-fund-form').addEventListener('submit', e => this._handleAddFund(e));
+    document.getElementById('fund-code-input').addEventListener('input', e => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    });
+
+    // Add purchase
+    document.getElementById('purchase-close-btn').addEventListener('click', () => UI.closeModal('add-purchase-modal'));
+    document.getElementById('add-purchase-form').addEventListener('submit', e => this._handleAddPurchase(e));
+
+    // Settings
+    document.getElementById('settings-btn').addEventListener('click', () => UI.openModal('settings-modal'));
+    document.getElementById('settings-close-btn').addEventListener('click', () => UI.closeModal('settings-modal'));
+    document.getElementById('settings-done-btn').addEventListener('click', () => this._handleSettings());
+
+    // DCA
+    document.getElementById('dca-close-btn').addEventListener('click', () => UI.closeModal('dca-modal'));
+    document.getElementById('dca-form').addEventListener('submit', e => this._handleDCASubmit(e));
+
+    // Close modals on overlay click
+    document.querySelectorAll('.modal-overlay').forEach(m => {
+      m.addEventListener('click', e => { if (e.target === m) m.classList.add('hidden'); });
+    });
+  },
+
+  async _handleAddFund(e) {
+    e.preventDefault();
+    if (this._busy) return;
+    this._busy = true;
+    const submitBtn = document.getElementById('add-fund-submit-btn');
+    submitBtn.disabled = true;
+    const done = () => { this._busy = false; submitBtn.disabled = false; document.getElementById('fund-loading').classList.add('hidden'); };
+
+    const code = document.getElementById('fund-code-input').value.trim();
+    const isDCA = document.getElementById('dca-fields').classList.contains('hidden') === false;
+
+    if (code.length !== 6) { UI.showToast('请输入 6 位基金代码', 'error'); done(); return; }
+    if (state.funds.find(f => f.code === code)) { UI.showToast('该基金已存在', 'error'); done(); return; }
+
+    let date, amount;
+    if (isDCA) {
+      date = document.getElementById('first-dca-start').value;
+      amount = parseFloat(document.getElementById('first-dca-amount').value);
+      if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写开始日期和每日金额', 'error'); done(); return; }
+    } else {
+      date = document.getElementById('first-purchase-date').value;
+      amount = parseFloat(document.getElementById('first-purchase-amount').value);
+      if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写买入日期和金额', 'error'); done(); return; }
+    }
+
+    document.getElementById('fund-loading').classList.remove('hidden');
+    document.getElementById('fund-error').style.display = 'none';
+
+    try {
+      const data = await EstClient.fetchOne(code);
+      const fund = {
+        code: data.code, name: data.name,
+        dwjz: data.dwjz, jzrq: data.jzrq, gsz: data.gsz, gszzl: data.gszzl, gztime: data.gztime,
+        purchases: [],
+        _error: false
+      };
+
+      if (isDCA) {
+        fund.dca = { type: 'daily', amount, startDate: date, totalAmount: 0, totalShares: 0 };
+        state.funds.push(fund);
+        Storage.saveFunds();
+        UI.renderFundList();
+        UI.renderSummary();
+        UI.closeModal('add-fund-modal');
+        done();
+        UI.showToast(`已添加 ${data.name}，后台计算定投中...`, 'info');
+        // Run entirely in background — does NOT block the try/finally
+        setTimeout(async () => {
+          try { state.navCache[code] = await NavHistory.fetchAllPages(code, date); } catch {}
+          DCACalc.compute(fund);
+          Storage.saveFunds();
+          UI.renderFundList();
+          UI.renderSummary();
+          Chart.draw();
+        }, 50);
+        return;
+      }
+
+      // Manual mode
+      let nav = null;
+      try {
+        const hist = await NavHistory.fetchPage(code, 1, 30);
+        const match = hist.find(r => r.date === date);
+        if (match) nav = match.nav;
+      } catch {}
+      if (!nav) {
+        document.getElementById('fund-error').textContent = '未找到该日净值（可能是非交易日），请换一个日期';
+        document.getElementById('fund-error').style.display = 'block';
+        done();
+        return;
+      }
+      fund.purchases.push({ id: uid(), date, amount, shares: amount / nav, nav });
+      state.funds.push(fund);
+      Storage.saveFunds();
+      UI.renderFundList();
+      UI.renderSummary();
+      UI.closeModal('add-fund-modal');
+      UI.showToast(`已添加 ${data.name}，净值 ¥${nav.toFixed(4)}`, 'success');
+      Chart.draw();
+    } catch (err) {
+      document.getElementById('fund-error').textContent = '获取基金信息失败: ' + (err.message || '网络错误');
+      document.getElementById('fund-error').style.display = 'block';
+    } finally {
+      done();
+    }
+  },
+
+  openAddPurchase(code) {
+    const fund = state.funds.find(f => f.code === code);
+    if (!fund) return;
+    document.getElementById('purchase-fund-code').value = code;
+    document.getElementById('purchase-fund-name').textContent = fund.name + ' (' + code + ')';
+    document.getElementById('purchase-date').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('purchase-amount').value = '';
+    document.getElementById('purchase-nav-status').style.display = 'none';
+    document.getElementById('purchase-error').style.display = 'none';
+    UI.openModal('add-purchase-modal');
+  },
+
+  async _handleAddPurchase(e) {
+    e.preventDefault();
+    const code = document.getElementById('purchase-fund-code').value;
+    const date = document.getElementById('purchase-date').value;
+    const amount = parseFloat(document.getElementById('purchase-amount').value);
+    const fund = state.funds.find(f => f.code === code);
+    if (!fund) return;
+    if (!date || isNaN(amount) || amount <= 0) { UI.showToast('请填写日期和金额', 'error'); return; }
+
+    document.getElementById('purchase-loading').classList.remove('hidden');
+    document.getElementById('purchase-error').style.display = 'none';
+
+    try {
+      let nav = null;
+      try {
+        const hist = await NavHistory.fetchPage(code, 1, 30);
+        const match = hist.find(r => r.date === date);
+        if (match) nav = match.nav;
+      } catch {}
+      if (!nav) {
+        document.getElementById('purchase-error').textContent = '未找到该日净值（可能是非交易日），请换一个日期';
+        document.getElementById('purchase-error').style.display = 'block';
+        return;
+      }
+      fund.purchases.push({ id: uid(), date, amount, shares: amount / nav, nav });
+      Storage.saveFunds();
+      UI.renderFundList();
+      UI.renderSummary();
+      UI.closeModal('add-purchase-modal');
+      UI.showToast('已添加买入记录，净值 ¥' + nav.toFixed(4), 'success');
+      Chart.draw();
+    } catch (err) {
+      document.getElementById('purchase-error').textContent = '操作失败: ' + (err.message || '');
+      document.getElementById('purchase-error').style.display = 'block';
+    } finally {
+      document.getElementById('purchase-loading').classList.add('hidden');
+    }
+  },
+
+  removePurchase(code, pid) {
+    if (!confirm('确定删除这条买入记录？')) return;
+    const fund = state.funds.find(f => f.code === code);
+    if (!fund) return;
+    fund.purchases = fund.purchases.filter(p => p.id !== pid);
+    if (fund.purchases.length === 0) {
+      state.funds = state.funds.filter(f => f.code !== code);
+      UI.showToast('已移除基金（最后一条买入记录已删除）', 'info');
+    } else {
+      UI.showToast('已删除买入记录', 'info');
+    }
+    Storage.saveFunds();
+    UI.renderFundList();
+    UI.renderSummary();
+    Chart.draw();
+  },
+
+  removeFund(code) {
+    state.funds = state.funds.filter(f => f.code !== code);
+    delete state.navCache[code];
+    Storage.saveFunds();
+    UI.renderFundList();
+    UI.renderSummary();
+    UI.showToast('已移除基金', 'info');
+    Chart.draw();
+  },
+
+  // ---- DCA ----
+
+  openDCA(code) {
+    const fund = state.funds.find(f => f.code === code);
+    if (!fund) return;
+    document.getElementById('dca-fund-code').value = code;
+    document.getElementById('dca-fund-name').textContent = fund.name + ' (' + code + ')';
+    document.getElementById('dca-modal-title').textContent = fund.dca ? '调整定投计划' : '设置定投计划';
+    document.getElementById('dca-type').value = fund.dca ? fund.dca.type : 'daily';
+    document.getElementById('dca-amount').value = fund.dca ? fund.dca.amount : '';
+    document.getElementById('dca-start-date').value = fund.dca ? fund.dca.startDate : (fund.purchases.length > 0 ? fund.purchases[fund.purchases.length - 1].date : new Date().toISOString().slice(0, 10));
+    document.getElementById('dca-status').style.display = 'none';
+    document.getElementById('dca-error').style.display = 'none';
+    UI.openModal('dca-modal');
+  },
+
+  async _handleDCASubmit(e) {
+    e.preventDefault();
+    const code = document.getElementById('dca-fund-code').value;
+    const type = document.getElementById('dca-type').value;
+    const amount = parseFloat(document.getElementById('dca-amount').value);
+    const startDate = document.getElementById('dca-start-date').value;
+    const fund = state.funds.find(f => f.code === code);
+    if (!fund) return;
+    if (!startDate || isNaN(amount) || amount <= 0) { UI.showToast('请填写完整信息', 'error'); return; }
+
+    document.getElementById('dca-loading').classList.remove('hidden');
+    document.getElementById('dca-error').style.display = 'none';
+
+    try {
+      fund.dca = { type, amount, startDate, totalAmount: 0, totalShares: 0 };
+      // Load NAV history if not cached
+      if (!state.navCache[code] || state.navCache[code].length === 0) {
+        try { state.navCache[code] = await NavHistory.fetchAllPages(code, startDate); } catch {}
+      }
+      DCACalc.compute(fund);
+      Storage.saveFunds();
+      UI.renderFundList();
+      UI.renderSummary();
+      UI.closeModal('dca-modal');
+      UI.showToast('定投计划已保存', 'success');
+      Chart.draw();
+    } catch (err) {
+      document.getElementById('dca-error').textContent = '保存失败: ' + (err.message || '');
+      document.getElementById('dca-error').style.display = 'block';
+    } finally {
+      document.getElementById('dca-loading').classList.add('hidden');
+    }
+  },
+
+  removeDCA(code) {
+    if (!confirm('确定删除定投计划？定投累计份额和金额将被清除。')) return;
+    const fund = state.funds.find(f => f.code === code);
+    if (!fund) return;
+    delete fund.dca;
+    Storage.saveFunds();
+    UI.renderFundList();
+    UI.renderSummary();
+    UI.showToast('定投计划已删除', 'info');
+    Chart.draw();
+  },
+
+  _handleSettings() {
+    state.settings.refreshInterval = parseInt(document.getElementById('refresh-interval-select').value);
+    Storage.saveSettings();
+    this._startRefresh();
+    UI.closeModal('settings-modal');
+    UI.showToast('设置已保存', 'success');
+  },
+
+  async refreshAll() {
+    if (state.isRefreshing) return;
+    state.isRefreshing = true;
+    try {
+      if (state.funds.length > 0) {
+        const codes = state.funds.map(f => f.code);
+        const results = await EstClient.fetchAll(codes);
+        results.forEach((r, i) => {
+          const fund = state.funds.find(f => f.code === codes[i]);
+          if (!fund) return;
+          if (r.status === 'fulfilled') {
+            const prevGsz = fund.gsz;
+            Object.assign(fund, r.value, { purchases: fund.purchases });
+            fund._error = false;
+            if (fund.gsz == null) fund.gsz = prevGsz;
+          } else { fund._error = true; }
+        });
+        // Recompute DCA for funds with DCA plans
+        for (const f of state.funds) {
+          if (!f.dca) continue;
+          if (!state.navCache[f.code] || state.navCache[f.code].length === 0) {
+            try { state.navCache[f.code] = await NavHistory.fetchAllPages(f.code, f.dca.startDate); } catch {}
+          }
+          DCACalc.compute(f);
+        }
+        Storage.saveFunds();
+        UI.renderFundList();
+        UI.renderSummary();
+      }
+      UI.updateLastUpdate();
+      UI.renderMarketStatus();
+    } catch(e) { console.warn('Refresh error:', e); }
+    finally { state.isRefreshing = false; }
+  },
+
+  _startRefresh() {
+    clearInterval(state.refreshTimer);
+    const secs = MarketHours.getRefreshSecs(state.settings.refreshInterval);
+    state.refreshTimer = setInterval(() => this.refreshAll(), secs * 1000);
+  },
+
+  _onVisibility() {
+    clearInterval(state.bgTimer);
+    if (document.hidden) {
+      clearInterval(state.refreshTimer);
+      const bgSecs = MarketHours.getRefreshSecs(state.settings.refreshInterval) * 3;
+      state.bgTimer = setInterval(() => this.refreshAll(), bgSecs * 1000);
+    } else {
+      clearInterval(state.bgTimer);
+      this.refreshAll();
+      this._startRefresh();
+    }
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => App.init());
+</script>
+</body>
+</html>
