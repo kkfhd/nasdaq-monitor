@@ -1113,6 +1113,9 @@ const App = {
   _busy: false,
 
   init() {
+    // Test/debug helpers
+    window.__app = this;
+    window.__state = state;
     // Global error trap — show errors visibly
     window.onerror = (msg, src, line) => {
       const el = document.getElementById('global-error');

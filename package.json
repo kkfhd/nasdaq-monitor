@@ -1,0 +1,24 @@
+{
+  "name": "nasdaq-monitor",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kkfhd/nasdaq-monitor.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/kkfhd/nasdaq-monitor/issues"
+  },
+  "homepage": "https://github.com/kkfhd/nasdaq-monitor#readme",
+  "dependencies": {
+    "jsdom": "^29.1.1",
+    "puppeteer": "^25.1.0"
+  }
+}
